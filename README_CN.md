@@ -19,7 +19,7 @@
 ## ✨ 功能亮点
 
 - **🚀 开箱即用** — `npm install -g` 一键安装，无需 Python
-- **📦 13 个命令** — sessions、history、search、contacts、members、stats、export、favorites、unread、new-messages、init、send（Linux，实验性）、stickers
+- **📦 13 个命令** — sessions、history、search、contacts、members、stats、export、favorites、unread、new-messages、init、send（Linux/macOS，实验性）、stickers
 - **🤖 AI 优先** — 默认 JSON 输出，专为 LLM Agent 工具调用设计
 - **🔒 全程本地** — SQLCipher 即时解密，数据不出本机
 - **📊 丰富统计** — 发言排行、消息类型分布、24 小时活跃图
@@ -177,12 +177,18 @@ wechat-cli stickers add 开心 ~/Pictures/开心/  # 按标签加入图片
 wechat-cli stickers                        # 查看本地表情包标签和数量
 ```
 
-macOS 上使用 AppleScript / System Events 驱动微信，命令与上面相同。首次使用需要在「系统设置 → 隐私与安全性 → 辅助功能」里允许 `/usr/bin/osascript`（或运行命令的终端/ssh）；读取微信数据（`init`、表情导入）还需要「完全磁盘访问权限」。可以用 `wechat-cli send --probe` 打印微信的无障碍树，便于排查。
+macOS 上使用 AppleScript / System Events 驱动微信，命令与上面相同。首次使用需要在「系统设置 → 隐私与安全性 → 辅助功能」里允许 `/usr/bin/osascript`（或运行命令的终端/ssh）；读取微信数据（`init`、表情导入）还需要「完全磁盘访问权限」。先用「文件传输助手」测试；可以用 `wechat-cli send --probe` 打印微信的无障碍树，便于排查。
+
+```bash
+# macOS：命令相同，不需要环境变量
+wechat-cli send "文件传输助手" "测试" --yes
+wechat-cli send --probe                    # 打印无障碍树
+```
 
 **导入微信表情包**：微信把自定义表情的索引存在加密的 `emoticon.db` 里（含 `md5`、`cdn_url`、名称），本地缓存图片也是加密的。导入时会解密数据库、按 `cdn_url` 从微信 CDN 下载原图（需要联网），默认标签为「微信表情」，可用 `--tag` 指定：
 
 ```bash
-sudo wechat-cli init        # Linux 需要 root；如果命令不在 sudo 的 PATH 里，用完整路径
+sudo wechat-cli init        # Linux/macOS 需要 root；如果命令不在 sudo 的 PATH 里，用完整路径
 wechat-cli stickers import-wechat
 wechat-cli stickers import-wechat --tag 微信收藏
 ```
@@ -353,6 +359,20 @@ wechat-cli new-messages                    # 后续: 仅返回上次以来的新
 
 状态保存在 `~/.wechat-cli/last_check.json`，删除此文件可重置。
 
+### `send` — 发送消息（Linux / macOS，实验性）
+
+```bash
+wechat-cli send "文件传输助手" "测试"                # 只预览
+wechat-cli send "文件传输助手" "测试" --yes          # 发送文本
+wechat-cli send "文件传输助手" --image a.png --yes   # 发送图片
+wechat-cli send "文件传输助手" --sticker 开心 --yes  # 按标签随机发表情包
+wechat-cli send --probe                              # macOS：打印无障碍树
+```
+
+**选项：** `--image`、`--sticker`、`--yes`、`--dry-run`、`--probe`、`--format`
+
+只能发给最近会话列表里已有的聊天；单行文本；会覆盖输入框里已有的草稿。Linux 需要微信以 `QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1` 启动；macOS 需要在辅助功能里允许 `/usr/bin/osascript`。
+
 ### `stickers` — 本地表情包库
 
 ```bash
@@ -418,7 +438,9 @@ wechat-cli stickers --dir                  # 只打印表情包目录路径
 
 1. **提取密钥** — 扫描微信进程内存获取加密密钥（`init`）
 2. **即时解密** — 透明页级 AES-256-CBC 解密，带缓存
-3. **本地查询** — 所有数据留在本机，无需网络访问
+3. **本地查询** — 所有查询数据留在本机；只有可选的表情导入会从微信 CDN 下载原图
+
+带图示的解密与发送链路说明见 [docs/wechat-cli-principles.html](docs/wechat-cli-principles.html)。
 
 ---
 

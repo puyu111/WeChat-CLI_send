@@ -19,7 +19,7 @@ Chat history · Contacts · Sessions · Favorites · Statistics · Export
 ## ✨ Highlights
 
 - **🚀 Zero-config install** — `npm install -g` and you're done, no Python needed
-- **📦 13 commands** — sessions, history, search, contacts, members, stats, export, favorites, unread, new-messages, init, send (Linux, experimental), stickers
+- **📦 13 commands** — sessions, history, search, contacts, members, stats, export, favorites, unread, new-messages, init, send (Linux/macOS, experimental), stickers
 - **🤖 AI-first** — JSON output by default, designed for LLM agent tool calls
 - **🔒 Fully local** — on-the-fly SQLCipher decryption, data never leaves your machine
 - **📊 Rich analytics** — top senders, message type breakdown, 24-hour activity charts
@@ -179,12 +179,18 @@ wechat-cli stickers add happy ~/Pictures/happy/  # Import images under a tag
 wechat-cli stickers                        # List local sticker tags and counts
 ```
 
-On macOS the same commands use AppleScript / System Events. First grant Accessibility to `/usr/bin/osascript` (or the terminal/ssh process running the command) in System Settings → Privacy & Security → Accessibility; reading WeChat data (`init`, sticker import) also needs Full Disk Access. Use `wechat-cli send --probe` to dump WeChat's accessibility tree when debugging.
+On macOS the same commands use AppleScript / System Events. First grant Accessibility to `/usr/bin/osascript` (or the terminal/ssh process running the command) in System Settings → Privacy & Security → Accessibility; reading WeChat data (`init`, sticker import) also needs Full Disk Access. Start with a test chat such as File Transfer; use `wechat-cli send --probe` to dump WeChat's accessibility tree when debugging.
+
+```bash
+# macOS: same commands, no environment variable needed
+wechat-cli send "File Transfer" "test" --yes
+wechat-cli send --probe                    # Dump the accessibility tree
+```
 
 **Importing WeChat stickers**: WeChat keeps the index of your custom stickers in the encrypted `emoticon.db` (md5, `cdn_url`, captions), and the local image cache is encrypted too. The importer decrypts the database and downloads the originals from WeChat's CDN via `cdn_url` (network required). The default tag is `微信表情`; use `--tag` to change it:
 
 ```bash
-sudo wechat-cli init        # root is required on Linux; use the full path if it is not in sudo's PATH
+sudo wechat-cli init        # root is required on Linux/macOS; use the full path if it is not in sudo's PATH
 wechat-cli stickers import-wechat
 wechat-cli stickers import-wechat --tag saved
 ```
@@ -355,6 +361,20 @@ wechat-cli new-messages                    # Subsequent: only new since last cal
 
 State saved at `~/.wechat-cli/last_check.json`. Delete to reset.
 
+### `send` — Send Messages (Linux / macOS, experimental)
+
+```bash
+wechat-cli send "File Transfer" "test"                 # Preview only
+wechat-cli send "File Transfer" "test" --yes           # Send text
+wechat-cli send "File Transfer" --image a.png --yes    # Send an image
+wechat-cli send "File Transfer" --sticker happy --yes  # Send a random sticker by tag
+wechat-cli send --probe                                # macOS: dump accessibility tree
+```
+
+**Options:** `--image`, `--sticker`, `--yes`, `--dry-run`, `--probe`, `--format`
+
+Only chats already in the recent-session list; single-line text; replaces any draft in the input box. On Linux, start WeChat with `QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1`; on macOS, grant Accessibility to `/usr/bin/osascript`.
+
 ### `stickers` — Local Sticker Library
 
 ```bash
@@ -420,7 +440,9 @@ WeChat stores chat data in SQLCipher-encrypted SQLite databases locally. WeChat 
 
 1. **Extracts keys** — scans WeChat process memory for encryption keys (`init`)
 2. **Decrypts on-the-fly** — transparent page-level AES-256-CBC decryption with caching
-3. **Queries locally** — all data stays on your machine, no network access
+3. **Queries locally** — all query data stays on your machine; only the optional sticker import downloads images from WeChat's CDN
+
+For a diagrammed walkthrough of the decryption and send pipelines, see [docs/wechat-cli-principles.html](docs/wechat-cli-principles.html).
 
 ---
 

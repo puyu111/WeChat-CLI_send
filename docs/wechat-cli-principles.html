@@ -267,13 +267,13 @@
   <header class="hero">
     <p class="eyebrow">wechat-cli v0.2.4 · 源码通读笔记</p>
     <h1>WeChat CLI 原理</h1>
-    <p class="lede">微信 4.x 把聊天记录放在 <strong>SQLCipher 加密的 SQLite</strong> 里。这个工具不猜密码、不联网：它像微信自己一样，从进程内存里取回密钥，把数据库<em>逐页解密</em>到系统临时目录，再用普通 SQL 查询。下面按数据流的方向拆开讲。</p>
+    <p class="lede">微信 4.x 把聊天记录放在 <strong>SQLCipher 加密的 SQLite</strong> 里。这个工具不猜密码：它像微信自己一样，从进程内存里取回密钥，把数据库<em>逐页解密</em>到用户缓存目录，再用普通 SQL 查询。查询命令全程离线；唯一的联网点是表情包导入，按需从微信 CDN 下载原图。下面按数据流的方向拆开讲。</p>
 
     <div class="facts">
       <div class="fact"><b>4096 B</b><span>SQLCipher 加密页大小，AES-256-CBC</span></div>
       <div class="fact"><b>96 hex</b><span>内存里密钥特征串：64 位 key + 32 位 salt</span></div>
-      <div class="fact"><b>11 条</b><span>子命令：会话、历史、搜索、统计、导出……</span></div>
-      <div class="fact"><b>0 次</b><span>网络请求，全程本地只读</span></div>
+      <div class="fact"><b>13 条</b><span>子命令：查询、send、stickers</span></div>
+      <div class="fact"><b>2 条</b><span>发送后端：Linux AT-SPI / macOS AppleScript</span></div>
     </div>
 
     <div class="chain" aria-label="处理链路">
@@ -291,6 +291,8 @@
       <a href="#model">04 数据模型与查询</a>
       <a href="#safety">05 安全边界</a>
       <a href="#commands">06 命令与分发</a>
+      <a href="#send">07 发送消息</a>
+      <a href="#stickers">08 表情包</a>
     </nav>
   </header>
 
@@ -322,8 +324,8 @@
           </tr>
           <tr>
             <td>Linux</td>
-            <td class="path">~/Documents/xwechat_files/&lt;账号&gt;/db_storage<br>旧版：~/.local/share/weixin/data/db_storage</td>
-            <td>多个候选取 <code>message/</code> 目录 mtime 最新者</td>
+            <td class="path">~/文档/xwechat_files/&lt;账号&gt;/db_storage<br>旧版：~/.local/share/weixin/data/db_storage</td>
+            <td><code>xdg-user-dir DOCUMENTS</code>、<code>~/Documents</code>，兜底家目录一层下的 <code>xwechat_files</code>；多个候选取 <code>message/</code> mtime 最新者</td>
           </tr>
           <tr>
             <td>Windows</td>
@@ -608,7 +610,7 @@ HMAC     = HMAC-SHA512(mac_key, page1[16:4032] + uint32_le(1))
 
           <rect class="box" x="170" y="504" width="300" height="58" rx="8"/>
           <text x="320" y="528" text-anchor="middle">写入临时明文库</text>
-          <text x="320" y="548" text-anchor="middle" class="cap">系统临时目录 · &lt;md5&gt;.db</text>
+          <text x="320" y="548" text-anchor="middle" class="cap">用户缓存目录 · &lt;md5&gt;.db</text>
           <line class="flow" x1="320" y1="562" x2="320" y2="610" marker-end="url(#q-arrow)"/>
 
           <rect class="box" x="170" y="612" width="300" height="56" rx="8"/>
@@ -629,7 +631,7 @@ HMAC     = HMAC-SHA512(mac_key, page1[16:4032] + uint32_le(1))
           <text x="320" y="902" text-anchor="middle">结束</text>
         </svg>
       </div>
-      <figcaption>一次命令的完整路径。首次访问一个库是整库解密：4096 字节一页做 AES-256-CBC，page 1 特殊处理，写入 <code>/tmp/wechat_cli_cache/&lt;md5(相对路径)前12位&gt;.db</code>；随后再把 <code>-wal</code> 重放进去。</figcaption>
+      <figcaption>一次命令的完整路径。首次访问一个库是整库解密：4096 字节一页做 AES-256-CBC，page 1 特殊处理，写入 <code>~/.cache/wechat-cli/db_cache/&lt;md5(相对路径)前12位&gt;.db</code>（<code>XDG_CACHE_HOME</code> 可覆盖）；随后再把 <code>-wal</code> 重放进去。</figcaption>
     </figure>
 
     <h3>为什么还要回放 <code>-wal</code></h3>
@@ -683,7 +685,7 @@ HMAC     = HMAC-SHA512(mac_key, page1[16:4032] + uint32_le(1))
     </figure>
 
     <h3>缓存：第二次运行跳过了什么</h3>
-    <p>缓存命中条件很简单：<strong>主库与 <code>-wal</code> 的 mtime 都没变</strong>，就直接用上次的明文文件。mtime 记录持久化在 <code>_mtimes.json</code>，所以第二次运行任何命令都能跳过解密；微信写了新消息，<code>-wal</code> 的 mtime 变化，下一次自动重解。明文只落在系统临时目录，重启被清理也无妨。另外，如果 <code>~/.wechat-cli/decrypted/</code> 里已有预解密副本（wechat-decrypt 的产物），联系人等命令会优先读它。</p>
+    <p>缓存命中条件很简单：<strong>主库与 <code>-wal</code> 的 mtime 都没变</strong>，就直接用上次的明文文件。mtime 记录持久化在 <code>_mtimes.json</code>，所以第二次运行任何命令都能跳过解密；微信写了新消息，<code>-wal</code> 的 mtime 变化，下一次自动重解。明文落在用户缓存目录 <code>~/.cache/wechat-cli/db_cache/</code>；早期版本用 <code>/tmp</code>，但 sudo 运行会在那里留下 root 所有的文件，普通用户之后无法覆盖。另外，如果 <code>~/.wechat-cli/decrypted/</code> 里已有预解密副本（wechat-decrypt 的产物），联系人等命令会优先读它。</p>
   </section>
 
   <section id="model">
@@ -763,12 +765,14 @@ HMAC     = HMAC-SHA512(mac_key, page1[16:4032] + uint32_le(1))
     <div class="sec-head"><span class="sec-num">05</span><h2>安全边界：只读、本地、少权限</h2></div>
 
     <ul class="clean">
-      <li><strong>只读。</strong>所有 SQL 都是 <code>SELECT</code>；解密结果写到系统临时目录，不写回微信数据目录，也不改动 <code>-wal</code> 或数据库。</li>
-      <li><strong>不联网。</strong>代码里没有 HTTP 客户端，唯一的子进程调用是 <code>pgrep</code> / <code>tasklist</code> / <code>codesign</code> 这类本地命令。</li>
+      <li><strong>查询只读。</strong>查询命令的 SQL 都是 <code>SELECT</code>；解密结果写到用户缓存目录，不写回微信数据目录，也不改动 <code>-wal</code> 或数据库。可选的 <code>send</code> 不修改数据库，它通过无障碍接口驱动界面。</li>
+      <li><strong>查询不联网。</strong>查询命令没有 HTTP 客户端；唯一的联网点是 <code>stickers import-wechat</code>，按 <code>cdn_url</code> 从微信 CDN 下载表情原图，不使用表情导入就完全离线。</li>
+      <li><strong>不盲发。</strong><code>send</code> 默认只预览，必须显式加 <code>--yes</code>。发送前依次确认会话名称、输入框内容、发送按钮状态，任何一步无法确认就清空输入框并停止；所有操作限定在名为「微信」的主窗口 frame 内，避免写进独立聊天窗口。</li>
+      <li><strong>子进程都是本地工具。</strong>读密钥用 <code>pgrep</code> / <code>tasklist</code> / <code>codesign</code>；Linux 发送用 <code>gdbus</code> / <code>xdotool</code> / <code>xclip</code>，macOS 发送用 <code>osascript</code> / <code>sips</code>。</li>
       <li><strong>SQL 注入防护。</strong>消息表名必须匹配 <code>^Msg_[0-9a-f]{32}$</code> 才会进查询，其余值全部走参数绑定。</li>
       <li><strong>XML 防护。</strong>解析 <code>appmsg</code> / <code>voip</code> 之前拒绝含 <code>&lt;!DOCTYPE</code> 或 <code>&lt;!ENTITY</code> 的内容，并限制 20000 字符，防 XXE 与实体炸弹。</li>
       <li><strong>路径防护。</strong><code>all_keys.json</code> 里的键会做 <code>..</code> 检查，避免伪造键值把解密文件写到目录之外。</li>
-      <li><strong>权限诉求最小。</strong>要 root / 管理员，只为读进程内存，不安装内核扩展、不 hook 微信；密钥提取完就可以普通权限运行查询。</li>
+      <li><strong>权限诉求最小。</strong>要 root / 管理员，只为读进程内存，不安装内核扩展、不 hook 微信；密钥提取完就可以普通权限运行查询。Linux 发送要求微信以 <code>QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1</code> 启动；macOS 发送需要辅助功能权限，读取微信数据（<code>init</code>、表情导入）另需完全磁盘访问权限。</li>
     </ul>
   </section>
 
@@ -790,6 +794,8 @@ HMAC     = HMAC-SHA512(mac_key, page1[16:4032] + uint32_le(1))
           <tr><td><code>favorites</code></td><td>收藏</td><td><code>--type</code> · <code>--query</code></td></tr>
           <tr><td><code>unread</code></td><td>未读会话</td><td><code>--limit</code></td></tr>
           <tr><td><code>new-messages</code></td><td>增量新消息，状态存 <code>last_check.json</code></td><td><code>--format</code></td></tr>
+          <tr><td><code>send</code></td><td>向已有会话发送文本 / 图片 / 本地表情包（Linux AT-SPI、macOS 辅助功能）</td><td><code>--image</code> · <code>--sticker</code> · <code>--yes</code> · <code>--dry-run</code> · <code>--probe</code></td></tr>
+          <tr><td><code>stickers</code></td><td>本地表情包库：建库、按标签导入图片、从微信导入</td><td><code>init</code> · <code>add</code> · <code>import-wechat</code> · <code>--dir</code></td></tr>
         </tbody>
       </table>
     </div>
@@ -806,8 +812,168 @@ HMAC     = HMAC-SHA512(mac_key, page1[16:4032] + uint32_le(1))
     </div>
   </section>
 
+  <section id="send">
+    <div class="sec-head"><span class="sec-num">07</span><h2>发送消息：用无障碍接口驱动界面</h2></div>
+
+    <p>查询是读数据库；发送没有公开接口，只能让微信界面自己完成。Linux 走 AT-SPI：微信以 <code>QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1</code> 启动后，Qt 把控件树注册到无障碍总线，<code>gdbus</code> 负责读写控件状态，<code>xdotool</code> 注入按键，<code>xclip</code> 提供图片剪贴板。macOS 走 System Events：AppleScript 遍历微信的 AX 树，写搜索框、粘贴剪贴板、按发送按钮。</p>
+
+    <p>两端共同的约束是「先确认，再动作」：会话对不对、内容进没进输入框、发送后输入框清没清空，每一步都读回状态。任何一步无法确认就清空输入框并停止，不盲发。默认只预览，加 <code>--yes</code> 才真正发送；所有操作限定在名为「微信」的主窗口 frame 内，避免写进独立聊天窗口。</p>
+
+    <figure>
+      <div class="fig-box">
+        <svg viewBox="0 0 820 950" role="img" aria-label="send 发送流程：激活微信主窗口，定位主窗口 frame，在会话列表按名称匹配目标，用方向键逐步移动焦点并读回校验，确认输入框名称为目标会话后写入内容，回车发送，以发送按钮变回不可用确认成功；任何一步校验失败就清空输入框并停止">
+          <defs>
+            <marker id="send-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+            </marker>
+          </defs>
+
+          <rect class="term" x="200" y="14" width="260" height="42" rx="21"/>
+          <text x="330" y="41" text-anchor="middle" class="mono">wechat-cli send --yes</text>
+          <line class="flow" x1="330" y1="56" x2="330" y2="84" marker-end="url(#send-arrow)"/>
+
+          <rect class="box" x="170" y="86" width="320" height="58" rx="8"/>
+          <text x="330" y="111" text-anchor="middle">激活微信主窗口</text>
+          <text x="330" y="131" text-anchor="middle" class="cap">xdotool windowfocus · 记录原焦点窗口</text>
+          <line class="flow" x1="330" y1="144" x2="330" y2="172" marker-end="url(#send-arrow)"/>
+
+          <rect class="box" x="170" y="174" width="320" height="60" rx="8"/>
+          <text x="330" y="199" text-anchor="middle">定位主窗口 frame「微信」</text>
+          <text x="330" y="219" text-anchor="middle" class="cap">独立聊天窗口不参与，避免发错窗口</text>
+          <line class="flow" x1="330" y1="234" x2="330" y2="264" marker-end="url(#send-arrow)"/>
+
+          <rect class="box" x="170" y="266" width="320" height="64" rx="8"/>
+          <text x="330" y="291" text-anchor="middle">会话列表按名称匹配目标</text>
+          <text x="330" y="311" text-anchor="middle" class="cap">首行精确 / 忽略大小写；多个匹配直接报错</text>
+          <line class="flow" x1="330" y1="330" x2="330" y2="360" marker-end="url(#send-arrow)"/>
+
+          <rect class="box" x="170" y="362" width="320" height="64" rx="8"/>
+          <text x="330" y="387" text-anchor="middle">聚焦列表，Home + 方向键移动焦点</text>
+          <text x="330" y="407" text-anchor="middle" class="cap">每步读回 FOCUSED 项，按键丢失就重试</text>
+          <line class="flow" x1="330" y1="426" x2="330" y2="440" marker-end="url(#send-arrow)"/>
+
+          <polygon class="dec" points="330,442 500,510 330,578 160,510"/>
+          <text x="330" y="504" text-anchor="middle">输入框名称 = 目标会话？</text>
+          <text x="330" y="524" text-anchor="middle" class="cap">空格打开后读回，微信把聊天名放在这里</text>
+
+          <line class="flow" x1="500" y1="510" x2="556" y2="510" marker-end="url(#send-arrow)"/>
+          <text x="528" y="500" text-anchor="middle" class="cap">否</text>
+          <rect class="box" x="556" y="482" width="234" height="56" rx="8"/>
+          <text x="673" y="506" text-anchor="middle">清空输入框，停止</text>
+          <text x="673" y="524" text-anchor="middle" class="cap">不盲发，回到微信人工确认</text>
+          <line class="flow" x1="673" y1="538" x2="673" y2="560" marker-end="url(#send-arrow)"/>
+          <rect class="term" x="598" y="562" width="150" height="40" rx="20"/>
+          <text x="673" y="588" text-anchor="middle">退出（未发送）</text>
+
+          <line class="flow" x1="330" y1="578" x2="330" y2="608" marker-end="url(#send-arrow)"/>
+
+          <rect class="box" x="170" y="610" width="320" height="72" rx="8"/>
+          <text x="330" y="635" text-anchor="middle">写入内容并校验</text>
+          <text x="330" y="655" text-anchor="middle" class="cap">文本 SetTextContents · 图片 xclip + Ctrl+V</text>
+          <text x="330" y="673" text-anchor="middle" class="cap">发送按钮变为可用 = 写入成功</text>
+          <line class="flow" x1="330" y1="682" x2="330" y2="710" marker-end="url(#send-arrow)"/>
+
+          <rect class="box" x="170" y="712" width="320" height="72" rx="8"/>
+          <text x="330" y="737" text-anchor="middle">回车发送并确认</text>
+          <text x="330" y="757" text-anchor="middle" class="cap">发送按钮从可用变回不可用 = 输入框已清空</text>
+          <text x="330" y="775" text-anchor="middle" class="cap">第一次回车丢失就重新聚焦再试一次</text>
+          <line class="flow" x1="330" y1="784" x2="330" y2="812" marker-end="url(#send-arrow)"/>
+
+          <polygon class="io" points="190,814 470,814 450,870 170,870"/>
+          <text x="330" y="847" text-anchor="middle">输出 JSON：sent / verified</text>
+          <line class="flow" x1="330" y1="870" x2="330" y2="898" marker-end="url(#send-arrow)"/>
+          <rect class="term" x="205" y="900" width="230" height="40" rx="20"/>
+          <text x="330" y="926" text-anchor="middle">结束</text>
+        </svg>
+      </div>
+      <figcaption>发送链路的共同骨架。Linux 用 AT-SPI 的 <code>State</code> / <code>Name</code> 读回焦点、输入框名称与发送按钮状态；macOS 用 System Events 读 AX 属性。发送成功以「发送按钮变回不可用（输入框已清空）」为准；第一次回车偶尔因焦点未稳丢失，会重新聚焦再试一次，仍无法确认就清空输入框并提示人工核对。实现见 <code>commands/send.py</code> 与 <code>core/macos_ui.py</code>。</figcaption>
+    </figure>
+
+    <div class="grid2">
+      <div class="card">
+        <h3>Linux · AT-SPI</h3>
+        <p>依赖 <code>gdbus</code>、<code>xdotool</code>，发图片另需 <code>xclip</code>。控件对象路径缓存在 <code>~/.cache/wechat-cli/send_paths.json</code>；控件树重建后对象路径会变，但结构通常不变，按「每层第几个子节点」的索引链重定位只要几十毫秒，失效才做定向遍历。Wayland 下 <code>windowactivate</code> 常被拒绝，用 <code>XSetInputFocus</code> 兜底。</p>
+      </div>
+      <div class="card">
+        <h3>macOS · System Events</h3>
+        <p>依赖 <code>osascript</code>；发送需要在「系统设置 → 隐私与安全性 → 辅助功能」里允许 <code>/usr/bin/osascript</code>（或运行命令的终端/ssh），读取微信数据另需完全磁盘访问。流程：搜索框写入会话名 → 回车 → 校验聊天标题 → 剪贴板粘贴 → <code>AXPress</code> 发送按钮（找不到就回车）→ 输入框清空确认。选择器失效时用 <code>send --probe</code> 打印无障碍树排查。</p>
+      </div>
+    </div>
+
+    <div class="callout">
+      <h3>能发什么，不能发什么</h3>
+      <p>只能发给最近会话列表里已有的聊天，不支持搜索联系人或新建会话；单行文本，会覆盖输入框里的草稿；图片支持 png / jpg / jpeg / gif / webp / bmp。Unicode emoji 可以随文本发送，但微信内置表情面板里的表情无法可靠选择（见 08）。</p>
+    </div>
+  </section>
+
+  <section id="stickers">
+    <div class="sec-head"><span class="sec-num">08</span><h2>表情包：本地标签库与从微信导入</h2></div>
+
+    <h3>本地标签库</h3>
+    <p>表情包是本地图片：放在 <code>~/.wechat-cli/stickers/</code>，命名为 <code>标签_任意名字.后缀</code>（如 <code>开心_01.png</code>），标签取第一个下划线前的部分。<code>send --sticker 开心 --yes</code> 从该标签下随机挑一张，走与 <code>--image</code> 相同的剪贴板链路。可选的 <code>categories.json</code> 把场景标签映射到多个细标签，例如「傲娇」→ 傲娇 / 嫌弃 / 拒绝 / 生气。自己的照片用 <code>stickers add 标签 文件或目录</code> 导入。</p>
+
+    <h3>为什么不直接操作微信表情面板</h3>
+    <p>微信内置表情面板（Alt+E）在无障碍树里可见：页签、搜索框、表情名称都在，但表情项没有可执行动作、无法聚焦，搜索框不接受程序化输入（直接写入会让微信崩溃），消息输入框的内容也读不回来。搜索、选择、验证都不可靠，所以发送的是本地图片，而不是面板里的表情。</p>
+
+    <h3>从微信导入自定义表情</h3>
+    <p>微信把自定义表情的索引存在加密的 <code>emoticon.db</code>：<code>kNonStoreEmoticonTable</code> 每行有 md5、aes_key、cdn_url、thumb_url，名称表 <code>kStoreEmoticonCaptionsTable</code> 提供 caption。本地缓存（<code>business/emoticon/Persist</code>）本身也是加密的，常见 AES / TEA / RC4 / ChaCha20 组合都解不开；但 <code>cdn_url</code> 返回明文原图（约 240×240），所以导入链路是「解密数据库 → 读索引 → 下载原图」。</p>
+
+    <figure>
+      <div class="fig-box">
+        <svg viewBox="0 0 820 300" role="img" aria-label="表情导入链路：解密 emoticon.db，读取 kNonStoreEmoticonTable 的 md5、caption 与 cdn_url，按 cdn_url 从微信 CDN 下载明文原图，校验图片头并按 md5 去重，写入本地表情库，供 send --sticker 随机取图">
+          <defs>
+            <marker id="st-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+            </marker>
+          </defs>
+
+          <ellipse cx="95" cy="76" rx="75" ry="11" class="cyl"/>
+          <path d="M20,76 L20,154 A75,11 0 0 0 170,154 L170,76" class="cyl"/>
+          <text x="95" y="106" text-anchor="middle" class="mono">emoticon.db</text>
+          <text x="95" y="126" text-anchor="middle" class="cap">SQLCipher 加密</text>
+          <line class="flow" x1="170" y1="115" x2="206" y2="115" marker-end="url(#st-arrow)"/>
+
+          <rect class="box" x="206" y="72" width="150" height="86" rx="8"/>
+          <text x="281" y="98" text-anchor="middle">逐页解密</text>
+          <text x="281" y="118" text-anchor="middle" class="cap">密钥来自 init</text>
+          <text x="281" y="136" text-anchor="middle" class="cap">复用 DBCache</text>
+          <line class="flow" x1="356" y1="115" x2="392" y2="115" marker-end="url(#st-arrow)"/>
+
+          <rect class="box" x="392" y="72" width="190" height="86" rx="8"/>
+          <text x="487" y="98" text-anchor="middle" class="mono" style="font-size:11px">kNonStoreEmoticonTable</text>
+          <text x="487" y="118" text-anchor="middle" class="cap">md5 · caption · cdn_url</text>
+          <text x="487" y="136" text-anchor="middle" class="cap">名称表 kStoreEmoticonCaptions</text>
+          <line class="flow" x1="582" y1="115" x2="618" y2="115" marker-end="url(#st-arrow)"/>
+
+          <rect class="box" x="618" y="72" width="180" height="86" rx="8"/>
+          <text x="708" y="98" text-anchor="middle">按 cdn_url 下载</text>
+          <text x="708" y="118" text-anchor="middle" class="cap">微信 CDN · 明文 GIF/PNG</text>
+          <text x="708" y="136" text-anchor="middle" class="cap">失败回退 thumb_url</text>
+          <line class="flow" x1="708" y1="158" x2="708" y2="190" marker-end="url(#st-arrow)"/>
+
+          <rect class="box" x="618" y="192" width="180" height="64" rx="8"/>
+          <text x="708" y="216" text-anchor="middle">校验图片头 · 按 md5 去重</text>
+          <text x="708" y="236" text-anchor="middle" class="cap">已存在则跳过（幂等）</text>
+          <line class="flow" x1="618" y1="224" x2="582" y2="224" marker-end="url(#st-arrow)"/>
+
+          <rect class="box" x="392" y="192" width="190" height="64" rx="8"/>
+          <text x="487" y="216" text-anchor="middle">写入本地表情库</text>
+          <text x="487" y="236" text-anchor="middle" class="cap">微信表情_[caption_]md5.ext</text>
+          <line class="flow-dash" x1="392" y1="224" x2="356" y2="224" marker-end="url(#st-arrow)"/>
+
+          <rect class="box" x="206" y="192" width="150" height="64" rx="8"/>
+          <text x="281" y="216" text-anchor="middle" class="mono" style="font-size:11px">send --sticker TAG</text>
+          <text x="281" y="236" text-anchor="middle" class="cap">随机取一张 → 剪贴板</text>
+        </svg>
+      </div>
+      <figcaption>导入链路：解密后的 <code>emoticon.db</code> 里，<code>kNonStoreEmoticonTable</code> 每行带 md5、名称和 <code>cdn_url</code>；按 <code>cdn_url</code> 下载到的是明文原图（GIF/PNG，约 240×240），下载失败回退 <code>thumb_url</code>。文件名保留 md5，重复导入按 md5 跳过。本地 <code>Persist</code> 缓存本身是加密的，常见方案都解不开，所以走 CDN。实现见 <code>core/wechat_stickers.py</code>。</figcaption>
+    </figure>
+
+    <p>导入默认标签「微信表情」，重复运行只补缺失的图片。微信内置默认表情（微笑、撇嘴……）编译在程序资源里，没有可用索引，不在导入范围。CDN 链接可能过期，下载失败时先在微信里打开一次表情面板再重试。</p>
+  </section>
+
   <footer>
-    本页依据 wechat-cli v0.2.4 源码整理，路径、字段名、常量（4096 B 页、80 B 保留区、96 hex 特征串、PBKDF2 2 次迭代等）均取自代码；示例输出中的联系人、消息与密钥为虚构数据。项目以 Apache-2.0 许可发布。
+    本页依据 wechat-cli v0.2.4 源码整理（含新增的 send / stickers 命令），路径、字段名、常量（4096 B 页、80 B 保留区、96 hex 特征串、PBKDF2 2 次迭代等）均取自代码；示例输出中的联系人、消息与密钥为虚构数据。项目以 Apache-2.0 许可发布。
   </footer>
 
 </div>
