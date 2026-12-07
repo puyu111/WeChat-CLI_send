@@ -3,15 +3,23 @@
 import hashlib
 import json
 import os
-import tempfile
 
 from .crypto import full_decrypt, decrypt_wal
 from .key_utils import get_key_info
 
 
+def _cache_root():
+    """用户级缓存目录。不要用 /tmp：sudo 运行时会在 /tmp 留下 root
+    所有的文件，普通用户之后无法覆盖。"""
+    base = os.environ.get("XDG_CACHE_HOME") or os.path.join(
+        os.path.expanduser("~"), ".cache"
+    )
+    return os.path.join(base, "wechat-cli", "db_cache")
+
+
 class DBCache:
-    CACHE_DIR = os.path.join(tempfile.gettempdir(), "wechat_cli_cache")
-    MTIME_FILE = os.path.join(tempfile.gettempdir(), "wechat_cli_cache", "_mtimes.json")
+    CACHE_DIR = _cache_root()
+    MTIME_FILE = os.path.join(CACHE_DIR, "_mtimes.json")
 
     def __init__(self, all_keys, db_dir):
         self._all_keys = all_keys

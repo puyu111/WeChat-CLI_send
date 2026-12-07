@@ -19,7 +19,7 @@
 ## ✨ 功能亮点
 
 - **🚀 开箱即用** — `npm install -g` 一键安装，无需 Python
-- **📦 11 个命令** — sessions、history、search、contacts、members、stats、export、favorites、unread、new-messages、init
+- **📦 13 个命令** — sessions、history、search、contacts、members、stats、export、favorites、unread、new-messages、init、send（Linux，实验性）、stickers
 - **🤖 AI 优先** — 默认 JSON 输出，专为 LLM Agent 工具调用设计
 - **🔒 全程本地** — SQLCipher 即时解密，数据不出本机
 - **📊 丰富统计** — 发言排行、消息类型分布、24 小时活跃图
@@ -153,6 +153,58 @@ wechat-cli sessions                        # 最近会话
 wechat-cli history "张三" --limit 20       # 聊天记录
 wechat-cli search "截止日期" --chat "项目组" # 搜索消息
 ```
+
+### 发送消息（Linux / macOS，实验性）
+
+Linux 上通过无障碍接口（AT-SPI）发送文本、图片和本地表情包。需要微信以无障碍变量启动，并安装 `gdbus`、`xdotool`；发图片或表情包还需要 `xclip`：
+
+```bash
+# 先退出微信，再这样启动（否则主进程不会注册到无障碍总线）
+QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1 /opt/wechat/wechat &
+
+# 文本：默认只预览，加 --yes 才发送
+wechat-cli send "文件传输助手" "测试"
+wechat-cli send "文件传输助手" "测试" --yes
+
+# 图片：png/jpg/jpeg/gif/webp/bmp，走剪贴板粘贴
+wechat-cli send "文件传输助手" --image ~/Pictures/a.png --yes
+
+# 表情包：从本地表情库按标签随机发一张
+wechat-cli send "文件传输助手" --sticker 开心 --yes
+wechat-cli stickers init                   # 建库，并尝试导入微信本地表情包
+wechat-cli stickers import-wechat          # 单独重新导入微信表情包（需先 sudo wechat-cli init）
+wechat-cli stickers add 开心 ~/Pictures/开心/  # 按标签加入图片
+wechat-cli stickers                        # 查看本地表情包标签和数量
+```
+
+macOS 上使用 AppleScript / System Events 驱动微信，命令与上面相同。首次使用需要在「系统设置 → 隐私与安全性 → 辅助功能」里允许 `/usr/bin/osascript`（或运行命令的终端/ssh）；读取微信数据（`init`、表情导入）还需要「完全磁盘访问权限」。可以用 `wechat-cli send --probe` 打印微信的无障碍树，便于排查。
+
+**导入微信表情包**：微信把自定义表情的索引存在加密的 `emoticon.db` 里（含 `md5`、`cdn_url`、名称），本地缓存图片也是加密的。导入时会解密数据库、按 `cdn_url` 从微信 CDN 下载原图（需要联网），默认标签为「微信表情」，可用 `--tag` 指定：
+
+```bash
+sudo wechat-cli init        # Linux 需要 root；如果命令不在 sudo 的 PATH 里，用完整路径
+wechat-cli stickers import-wechat
+wechat-cli stickers import-wechat --tag 微信收藏
+```
+
+如果下载失败（CDN 链接过期），先在微信里打开一次表情面板（Alt+E）再重试。
+
+微信内置的默认表情（微笑、撇嘴……）编译在微信程序资源里，没有可用的名称索引，暂不导入；导入的是你自己添加/收藏的自定义表情包。
+
+**本地表情库**：把图片放进 `~/.wechat-cli/stickers/`，命名为 `标签_任意名字.后缀`（如 `开心_01.png`、`无语_猫猫.gif`），标签取文件名第一个下划线前的部分。发送的是你自己的图片，不搜索微信内置表情面板。可选 `categories.json` 把场景标签映射到多个细标签：
+
+```json
+{"傲娇": ["傲娇", "嫌弃", "拒绝", "生气"]}
+```
+
+目录也可以用 `WECHAT_CLI_STICKERS` 环境变量指定。
+
+限制：
+
+- 只能发给最近会话列表里已有的聊天，不支持搜索或新建会话
+- 单行文本；会覆盖输入框里已有的草稿
+- 微信内置表情面板虽然能在无障碍树里看到页签、搜索框和表情名，但表情项没有可执行动作、无法聚焦，搜索框不接受程序化输入（直接写入会让微信崩溃），消息输入框的内容也无法读回，因此无法可靠地搜索、选择或验证表情包；Unicode emoji（如 😀👍）可以随文本一起发送
+- 需要图形会话保持解锁，且微信窗口能被激活
 
 ---
 
@@ -301,6 +353,22 @@ wechat-cli new-messages                    # 后续: 仅返回上次以来的新
 
 状态保存在 `~/.wechat-cli/last_check.json`，删除此文件可重置。
 
+### `stickers` — 本地表情包库
+
+```bash
+wechat-cli stickers init                   # 建库：创建目录、说明和分类示例
+wechat-cli stickers import-wechat          # 导入微信本地表情包（需先 sudo wechat-cli init）
+wechat-cli stickers import-wechat --tag 微信表情  # 指定导入后的标签
+wechat-cli stickers add 开心 a.png b.gif   # 按标签加入图片（自动加前缀、处理重名）
+wechat-cli stickers add 无语 ~/Pictures/   # 整个目录加入
+wechat-cli stickers add 开心 a.png --move  # 移动而不是复制
+wechat-cli stickers                        # JSON：目录、总数、各标签数量
+wechat-cli stickers --format text          # 纯文本
+wechat-cli stickers --dir                  # 只打印表情包目录路径
+```
+
+图片放在 `~/.wechat-cli/stickers/`，命名为 `标签_任意名字.后缀`；发送用 `wechat-cli send "聊天名" --sticker 标签 --yes`。
+
 ---
 
 ## 🔍 消息类型过滤
@@ -326,6 +394,8 @@ wechat-cli new-messages                    # 后续: 仅返回上次以来的新
 
 - **macOS** ≥ 26.3.1
 - **微信 Mac 版** ≤ 4.1.8.100
+- **Linux `send` 命令（可选）**：`gdbus`（glib2）、`xdotool`，发图片或表情包另需 `xclip`；微信需用 `QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1` 启动
+- **macOS `send` / 表情导入（可选）**：需要在系统设置中授予辅助功能（发送）和完全磁盘访问（`init`、表情导入）权限
 
 > macOS 老版本或更新的微信版本可能不兼容。
 
@@ -362,9 +432,9 @@ wechat-cli new-messages                    # 后续: 仅返回上次以来的新
 
 本项目为个人使用的本地数据查询工具，请注意：
 
-- **只读不写** — 本工具仅读取本地存储的数据，不会发送、修改或删除任何消息
+- **查询只读** — 查询命令仅读取本地存储的数据；可选的 Linux/macOS `send` 命令通过无障碍接口发送消息，且必须显式加 `--yes` 才会执行
 - **数据不出本机** — 所有数据仅在你本机处理，不会上传至任何云端服务器
-- **不破坏微信生态** — 本工具不会干扰微信正常运行，不会自动化任何操作，不违反微信使用协议
+- **不破坏微信生态** — 本工具不修改微信数据、不干扰其正常运行；可选的 `send` 命令通过无障碍接口驱动界面，请合理使用
 - **风险自担** — 本项目仅供个人学习研究使用，使用者需确保遵守当地法律法规
 
 ---

@@ -19,7 +19,7 @@ Chat history · Contacts · Sessions · Favorites · Statistics · Export
 ## ✨ Highlights
 
 - **🚀 Zero-config install** — `npm install -g` and you're done, no Python needed
-- **📦 11 commands** — sessions, history, search, contacts, members, stats, export, favorites, unread, new-messages, init
+- **📦 13 commands** — sessions, history, search, contacts, members, stats, export, favorites, unread, new-messages, init, send (Linux, experimental), stickers
 - **🤖 AI-first** — JSON output by default, designed for LLM agent tool calls
 - **🔒 Fully local** — on-the-fly SQLCipher decryption, data never leaves your machine
 - **📊 Rich analytics** — top senders, message type breakdown, 24-hour activity charts
@@ -155,6 +155,58 @@ wechat-cli sessions                        # Recent chats
 wechat-cli history "Alice" --limit 20      # Chat messages
 wechat-cli search "deadline" --chat "Team" # Search messages
 ```
+
+### Sending Messages (Linux / macOS, experimental)
+
+On Linux you can send text, images and local stickers through the accessibility bus (AT-SPI). WeChat must be started with the accessibility variable, and `gdbus` / `xdotool` must be installed; images and stickers additionally need `xclip`:
+
+```bash
+# Quit WeChat first, then start it this way (otherwise it won't register with AT-SPI)
+QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1 /opt/wechat/wechat &
+
+# Text: previews by default, --yes actually sends
+wechat-cli send "File Transfer" "test"
+wechat-cli send "File Transfer" "test" --yes
+
+# Image: png/jpg/jpeg/gif/webp/bmp, pasted via the clipboard
+wechat-cli send "File Transfer" --image ~/Pictures/a.png --yes
+
+# Sticker: pick a random image from your local sticker library by tag
+wechat-cli send "File Transfer" --sticker happy --yes
+wechat-cli stickers init                   # Create the library and import WeChat stickers
+wechat-cli stickers import-wechat          # Re-import WeChat stickers (requires sudo wechat-cli init)
+wechat-cli stickers add happy ~/Pictures/happy/  # Import images under a tag
+wechat-cli stickers                        # List local sticker tags and counts
+```
+
+On macOS the same commands use AppleScript / System Events. First grant Accessibility to `/usr/bin/osascript` (or the terminal/ssh process running the command) in System Settings → Privacy & Security → Accessibility; reading WeChat data (`init`, sticker import) also needs Full Disk Access. Use `wechat-cli send --probe` to dump WeChat's accessibility tree when debugging.
+
+**Importing WeChat stickers**: WeChat keeps the index of your custom stickers in the encrypted `emoticon.db` (md5, `cdn_url`, captions), and the local image cache is encrypted too. The importer decrypts the database and downloads the originals from WeChat's CDN via `cdn_url` (network required). The default tag is `微信表情`; use `--tag` to change it:
+
+```bash
+sudo wechat-cli init        # root is required on Linux; use the full path if it is not in sudo's PATH
+wechat-cli stickers import-wechat
+wechat-cli stickers import-wechat --tag saved
+```
+
+If a download fails (expired CDN link), open the sticker panel in WeChat once (Alt+E) and retry.
+
+WeChat's built-in default emoji (微笑, 撇嘴, …) are compiled into the app resources with no usable name index, so they are not imported; the importer covers the custom sticker packs you added or saved.
+
+**Local sticker library**: put images in `~/.wechat-cli/stickers/` named `tag_anyname.ext` (e.g. `happy_01.png`, `shrug_cat.gif`); the tag is the part before the first underscore. Stickers are your own image files — WeChat's built-in sticker panel is not searched. An optional `categories.json` maps a scene tag to several fine tags:
+
+```json
+{"tsundere": ["tsundere", "disgust", "refuse", "angry"]}
+```
+
+The directory can be overridden with the `WECHAT_CLI_STICKERS` environment variable.
+
+Limitations:
+
+- Only chats already in the recent-session list; no search or new conversations
+- Single-line text; replaces any existing draft in the input box
+- WeChat's built-in emoji panel is visible in the accessibility tree (tabs, search box, emoji names), but its items expose no actions and cannot be focused, its search box rejects programmatic input (writing to it crashes WeChat), and the message input's contents cannot be read back, so sticker search/selection cannot be automated reliably; Unicode emoji (e.g. 😀👍) can be sent as text
+- Requires an unlocked graphical session and a WeChat window that can be activated
 
 ---
 
@@ -303,6 +355,22 @@ wechat-cli new-messages                    # Subsequent: only new since last cal
 
 State saved at `~/.wechat-cli/last_check.json`. Delete to reset.
 
+### `stickers` — Local Sticker Library
+
+```bash
+wechat-cli stickers init                   # Create dir, docs and category example
+wechat-cli stickers import-wechat          # Import WeChat stickers (requires sudo wechat-cli init)
+wechat-cli stickers import-wechat --tag stickers  # Choose the tag for imported stickers
+wechat-cli stickers add happy a.png b.gif  # Import images under a tag (auto-prefix, dedupe)
+wechat-cli stickers add shrug ~/Pictures/  # Import a whole directory
+wechat-cli stickers add happy a.png --move # Move instead of copy
+wechat-cli stickers                        # JSON: dir, total, per-tag counts
+wechat-cli stickers --format text          # Human-readable
+wechat-cli stickers --dir                  # Print the sticker directory only
+```
+
+Put images in `~/.wechat-cli/stickers/` named `tag_anyname.ext`; send with `wechat-cli send "CHAT" --sticker TAG --yes`.
+
 ---
 
 ## 🔍 Message Type Filter
@@ -328,6 +396,8 @@ The `--type` option (on `history` and `search`):
 
 - **macOS** ≥ 26.3.1
 - **WeChat for Mac** ≤ 4.1.8.100
+- **Linux `send` command (optional)**: `gdbus` (glib2), `xdotool`, and `xclip` for images/stickers; start WeChat with `QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1`
+- **macOS `send` / sticker import (optional)**: requires Accessibility (sending) and Full Disk Access (`init`, sticker import) permissions in System Settings
 
 > Older macOS versions or newer WeChat versions may not be compatible.
 
@@ -364,9 +434,9 @@ WeChat stores chat data in SQLCipher-encrypted SQLite databases locally. WeChat 
 
 This project is a local data query tool for personal use only. Please note:
 
-- **Read-only** — this tool only reads locally stored data, it does not send, modify, or delete any messages
+- **Read-only queries** — the query commands only read locally stored data; the optional Linux/macOS `send` command sends messages through the accessibility interfaces and only runs with an explicit `--yes`
 - **No cloud transmission** — all data stays on your local machine, nothing is uploaded to any server
-- **No WeChat ecosystem disruption** — this tool does not interfere with WeChat's normal operation, does not automate any actions, and does not violate WeChat's Terms of Service
+- **No WeChat ecosystem disruption** — this tool does not modify WeChat's data or interfere with its normal operation. The optional `send` command drives the UI through the accessibility interface; use it responsibly
 - **Use at your own risk** — this project is for personal learning and research purposes only. Users are responsible for ensuring compliance with local laws and regulations
 
 ---

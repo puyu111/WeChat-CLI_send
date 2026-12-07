@@ -4,6 +4,7 @@ import glob as glob_mod
 import json
 import os
 import platform
+import subprocess
 import sys
 
 _SYSTEM = platform.system().lower()
@@ -15,8 +16,24 @@ elif _SYSTEM == "darwin":
 else:
     _DEFAULT_PROCESS = "Weixin.exe"
 
+def _state_home():
+    """状态目录放在调用者的家目录：sudo 下用 SUDO_USER 的家，避免写进 /root。"""
+    sudo_user = os.environ.get("SUDO_USER")
+    if (
+        hasattr(os, "geteuid")
+        and os.geteuid() == 0
+        and sudo_user
+    ):
+        import pwd
+        try:
+            return pwd.getpwnam(sudo_user).pw_dir
+        except KeyError:
+            pass
+    return os.path.expanduser("~")
+
+
 # CLI 状态目录
-STATE_DIR = os.path.expanduser("~/.wechat-cli")
+STATE_DIR = os.path.join(_state_home(), ".wechat-cli")
 CONFIG_FILE = os.path.join(STATE_DIR, "config.json")
 KEYS_FILE = os.path.join(STATE_DIR, "all_keys.json")
 
@@ -79,10 +96,35 @@ def _auto_detect_db_dir_windows():
     return _choose_candidate(candidates)
 
 
+def _xwechat_roots_linux(home):
+    """返回某个用户目录下的 xwechat_files 数据根（支持本地化的“文档”）。"""
+    roots = []
+    try:
+        out = subprocess.run(
+            ["xdg-user-dir", "DOCUMENTS"],
+            capture_output=True, text=True, timeout=2,
+        )
+        docs = out.stdout.strip() if out.returncode == 0 else ""
+        if docs and os.path.isdir(docs):
+            cand = os.path.join(docs, "xwechat_files")
+            if os.path.isdir(cand):
+                roots.append(cand)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    cand = os.path.join(home, "Documents", "xwechat_files")
+    if os.path.isdir(cand) and cand not in roots:
+        roots.append(cand)
+    # 兜底：家目录任意一层下的 xwechat_files（覆盖 ~/文档、~/Documentos 等）
+    for cand in glob_mod.glob(os.path.join(home, "*", "xwechat_files")):
+        if os.path.isdir(cand) and cand not in roots:
+            roots.append(cand)
+    return roots
+
+
 def _auto_detect_db_dir_linux():
     seen = set()
     candidates = []
-    search_roots = [os.path.expanduser("~/Documents/xwechat_files")]
+    search_roots = _xwechat_roots_linux(os.path.expanduser("~"))
     sudo_user = os.environ.get("SUDO_USER")
     if sudo_user:
         import pwd
@@ -91,9 +133,9 @@ def _auto_detect_db_dir_linux():
         except KeyError:
             sudo_home = None
         if sudo_home:
-            fallback = os.path.join(sudo_home, "Documents", "xwechat_files")
-            if fallback not in search_roots:
-                search_roots.append(fallback)
+            for root in _xwechat_roots_linux(sudo_home):
+                if root not in search_roots:
+                    search_roots.append(root)
     for root in search_roots:
         if not os.path.isdir(root):
             continue

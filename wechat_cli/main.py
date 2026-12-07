@@ -28,9 +28,10 @@ def cli(ctx, config_path):
       wechat-cli search "你好" --limit 50           # 全局搜索
       wechat-cli contacts --query "李"              # 搜索联系人
       wechat-cli new-messages                       # 获取增量新消息
+      wechat-cli send "文件传输助手" --sticker 开心 --yes  # 发表情包（Linux）
     """
-    # init/version 命令不需要 AppContext
-    if ctx.invoked_subcommand in ("init", "version"):
+    # init/version/send/stickers 命令不需要 AppContext（send/stickers 只走本地）
+    if ctx.invoked_subcommand in ("init", "version", "send", "stickers"):
         return
 
     try:
@@ -55,6 +56,8 @@ from .commands.export import export
 from .commands.stats import stats
 from .commands.unread import unread
 from .commands.favorites import favorites
+from .commands.send import send
+from .commands.stickers import stickers_cmd
 
 cli.add_command(init)
 cli.add_command(sessions)
@@ -67,6 +70,8 @@ cli.add_command(export)
 cli.add_command(stats)
 cli.add_command(unread)
 cli.add_command(favorites)
+cli.add_command(send)
+cli.add_command(stickers_cmd)
 
 
 if __name__ == "__main__":
