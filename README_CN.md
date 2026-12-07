@@ -31,34 +31,18 @@
 
 AI Agent 请直接移步到“安装（给 Agent 看）”
 
-### npm（推荐）
+### npm
 
 ```bash
 npm install -g @canghe_ai/wechat-cli
 ```
 
-> 目前提供 **macOS arm64** 二进制。其他平台可使用下方 pip 安装。欢迎提交其他平台二进制 PR。
+> 需要 Node.js ≥ 14。目前提供 **macOS arm64** 二进制，欢迎提交其他平台二进制 PR。
 
 **更新到最新版本：**
 
 ```bash
 npm update -g @canghe_ai/wechat-cli
-```
-
-### pip
-
-```bash
-pip install wechat-cli
-```
-
-需要 Python >= 3.10。
-
-### 从源码安装
-
-```bash
-git clone https://github.com/freestylefly/wechat-cli.git
-cd wechat-cli
-pip install -e .
 ```
 
 ---
@@ -75,7 +59,7 @@ pip install -e .
 
 ![install-claude-code-1](image/install-claude-code-1.png)
 
-注意：请先确保有 node.js 环境。没雨可以让你的 cc 安装环境。
+注意：请先确保有 node.js 环境。没有的话可以让你的 cc 安装环境。
 
 ## 🚀 快速开始
 
@@ -280,10 +264,11 @@ wechat-cli history "张三"                  # 最近 50 条消息
 wechat-cli history "张三" --limit 100 --offset 50
 wechat-cli history "交流群" --start-time "2026-04-01" --end-time "2026-04-03"
 wechat-cli history "张三" --type link      # 只看链接
+wechat-cli history "张三" --media          # 解析媒体文件路径
 wechat-cli history "张三" --format text
 ```
 
-**选项：** `--limit`、`--offset`、`--start-time`、`--end-time`、`--type`、`--format`
+**选项：** `--limit`、`--offset`、`--start-time`、`--end-time`、`--type`、`--media`、`--format`
 
 ### `search` — 搜索消息
 

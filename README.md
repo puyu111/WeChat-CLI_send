@@ -31,34 +31,18 @@ Chat history · Contacts · Sessions · Favorites · Statistics · Export
 
 AI Agents — skip ahead to "Installation (For AI Agents)" below.
 
-### npm (Recommended)
+### npm
 
 ```bash
 npm install -g @canghe_ai/wechat-cli
 ```
 
-> Currently ships a **macOS arm64** binary. Other platforms can use the pip method below. PRs with additional platform binaries are welcome.
+> Requires Node.js ≥ 14. Currently ships a **macOS arm64** binary. PRs with additional platform binaries are welcome.
 
 **Update to the latest version:**
 
 ```bash
 npm update -g @canghe_ai/wechat-cli
-```
-
-### pip
-
-```bash
-pip install wechat-cli
-```
-
-Requires Python >= 3.10.
-
-### From Source
-
-```bash
-git clone https://github.com/freestylefly/wechat-cli.git
-cd wechat-cli
-pip install -e .
 ```
 
 ---
@@ -282,10 +266,11 @@ wechat-cli history "Alice"                 # Last 50 messages
 wechat-cli history "Alice" --limit 100 --offset 50
 wechat-cli history "Team" --start-time "2026-04-01" --end-time "2026-04-03"
 wechat-cli history "Alice" --type link     # Only links
+wechat-cli history "Alice" --media         # Resolve media file paths
 wechat-cli history "Alice" --format text
 ```
 
-**Options:** `--limit`, `--offset`, `--start-time`, `--end-time`, `--type`, `--format`
+**Options:** `--limit`, `--offset`, `--start-time`, `--end-time`, `--type`, `--media`, `--format`
 
 ### `search` — Search Messages
 

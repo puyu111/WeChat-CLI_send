@@ -800,15 +800,9 @@ HMAC     = HMAC-SHA512(mac_key, page1[16:4032] + uint32_le(1))
       </table>
     </div>
 
-    <div class="grid2">
-      <div class="card">
-        <h3>pip 安装</h3>
-        <p>Python ≥ 3.10；依赖 <code>click</code>、<code>pycryptodome</code>、<code>zstandard</code>。发布时用 PyInstaller <code>--onefile</code> 打包成单文件可执行程序，C 扫描器打进 <code>wechat_cli/bin/</code>。</p>
-      </div>
-      <div class="card">
-        <h3>npm 安装</h3>
-        <p><code>@canghe_ai/wechat-cli</code> 按平台拆成 5 个子包（darwin / linux / win32）。安装脚本 <code>install.js</code> 找到对应二进制并 <code>chmod 755</code>，用户不需要本地 Python。</p>
-      </div>
+    <div class="card">
+      <h3>npm 安装</h3>
+      <p><code>@canghe_ai/wechat-cli</code> 按平台准备了 5 个子包（darwin-arm64 / darwin-x64 / linux-x64 / linux-arm64 / win32-x64）；安装脚本 <code>install.js</code> 找到对应二进制并 <code>chmod 755</code>，用户不需要本地 Python。当前主包只声明 macOS arm64 依赖，其余平台需要单独安装对应子包。二进制由 PyInstaller <code>--onefile</code> 打包，C 扫描器打进 <code>wechat_cli/bin/</code>。</p>
     </div>
   </section>
 
@@ -817,7 +811,7 @@ HMAC     = HMAC-SHA512(mac_key, page1[16:4032] + uint32_le(1))
 
     <p>查询是读数据库；发送没有公开接口，只能让微信界面自己完成。Linux 走 AT-SPI：微信以 <code>QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1</code> 启动后，Qt 把控件树注册到无障碍总线，<code>gdbus</code> 负责读写控件状态，<code>xdotool</code> 注入按键，<code>xclip</code> 提供图片剪贴板。macOS 走 System Events：AppleScript 遍历微信的 AX 树，写搜索框、粘贴剪贴板、按发送按钮。</p>
 
-    <p>两端共同的约束是「先确认，再动作」：会话对不对、内容进没进输入框、发送后输入框清没清空，每一步都读回状态。任何一步无法确认就清空输入框并停止，不盲发。默认只预览，加 <code>--yes</code> 才真正发送；所有操作限定在名为「微信」的主窗口 frame 内，避免写进独立聊天窗口。</p>
+    <p>两端共同的约束是「先确认，再动作」：会话对不对、内容进没进输入框、发送后输入框清没清空，每一步都读回状态。任何一步无法确认就清空输入框并停止，不盲发。默认只预览，加 <code>--yes</code> 才真正发送；Linux 端所有操作限定在名为「微信」的主窗口 frame 内，避免写进独立聊天窗口。</p>
 
     <figure>
       <div class="fig-box">
@@ -886,7 +880,7 @@ HMAC     = HMAC-SHA512(mac_key, page1[16:4032] + uint32_le(1))
           <text x="330" y="926" text-anchor="middle">结束</text>
         </svg>
       </div>
-      <figcaption>发送链路的共同骨架。Linux 用 AT-SPI 的 <code>State</code> / <code>Name</code> 读回焦点、输入框名称与发送按钮状态；macOS 用 System Events 读 AX 属性。发送成功以「发送按钮变回不可用（输入框已清空）」为准；第一次回车偶尔因焦点未稳丢失，会重新聚焦再试一次，仍无法确认就清空输入框并提示人工核对。实现见 <code>commands/send.py</code> 与 <code>core/macos_ui.py</code>。</figcaption>
+      <figcaption>发送链路的共同骨架。Linux 用 AT-SPI 的 <code>State</code> / <code>Name</code> 读回焦点、输入框名称与发送按钮状态；macOS 用 System Events 读 AX 属性。发送成功以「发送按钮变回不可用（输入框已清空）」为准；Linux 端第一次回车偶尔因焦点未稳丢失，会重新聚焦再试一次，仍无法确认就清空输入框并提示人工核对。实现见 <code>commands/send.py</code> 与 <code>core/macos_ui.py</code>。</figcaption>
     </figure>
 
     <div class="grid2">
