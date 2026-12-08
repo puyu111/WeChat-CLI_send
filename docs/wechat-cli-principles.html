@@ -290,7 +290,7 @@
       <a href="#decrypt">03 解密与缓存</a>
       <a href="#model">04 数据模型与查询</a>
       <a href="#safety">05 安全边界</a>
-      <a href="#commands">06 命令与分发</a>
+      <a href="#commands">06 命令一览</a>
       <a href="#send">07 发送消息</a>
       <a href="#stickers">08 表情包</a>
     </nav>
@@ -777,7 +777,7 @@ HMAC     = HMAC-SHA512(mac_key, page1[16:4032] + uint32_le(1))
   </section>
 
   <section id="commands">
-    <div class="sec-head"><span class="sec-num">06</span><h2>命令与分发</h2></div>
+    <div class="sec-head"><span class="sec-num">06</span><h2>命令一览</h2></div>
 
     <div class="table-wrap">
       <table>
@@ -798,11 +798,6 @@ HMAC     = HMAC-SHA512(mac_key, page1[16:4032] + uint32_le(1))
           <tr><td><code>stickers</code></td><td>本地表情包库：建库、按标签导入图片、从微信导入</td><td><code>init</code> · <code>add</code> · <code>import-wechat</code> · <code>--dir</code></td></tr>
         </tbody>
       </table>
-    </div>
-
-    <div class="card">
-      <h3>npm 安装</h3>
-      <p><code>@canghe_ai/wechat-cli</code> 按平台准备了 5 个子包（darwin-arm64 / darwin-x64 / linux-x64 / linux-arm64 / win32-x64）；安装脚本 <code>install.js</code> 找到对应二进制并 <code>chmod 755</code>，用户不需要本地 Python。当前主包只声明 macOS arm64 依赖，其余平台需要单独安装对应子包。二进制由 PyInstaller <code>--onefile</code> 打包，C 扫描器打进 <code>wechat_cli/bin/</code>。</p>
     </div>
   </section>
 

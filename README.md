@@ -4,7 +4,6 @@
 
 **Query your local WeChat data from the command line.**
 
-[![npm version](https://img.shields.io/npm/v/@canghe_ai/wechat-cli.svg)](https://www.npmjs.com/package/@canghe_ai/wechat-cli)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey.svg)](https://github.com/freestylefly/wechat-cli)
 
@@ -18,48 +17,11 @@ Chat history · Contacts · Sessions · Favorites · Statistics · Export
 
 ## ✨ Highlights
 
-- **🚀 Zero-config install** — `npm install -g` and you're done, no Python needed
 - **📦 13 commands** — sessions, history, search, contacts, members, stats, export, favorites, unread, new-messages, init, send (Linux/macOS, experimental), stickers
 - **🤖 AI-first** — JSON output by default, designed for LLM agent tool calls
 - **🔒 Fully local** — on-the-fly SQLCipher decryption, data never leaves your machine
 - **📊 Rich analytics** — top senders, message type breakdown, 24-hour activity charts
 - **📝 Flexible export** — Markdown or plain text, with time range filtering
-
----
-
-## 📥 Installation (For Humans)
-
-AI Agents — skip ahead to "Installation (For AI Agents)" below.
-
-### npm
-
-```bash
-npm install -g @canghe_ai/wechat-cli
-```
-
-> Requires Node.js ≥ 14. Currently ships a **macOS arm64** binary. PRs with additional platform binaries are welcome.
-
-**Update to the latest version:**
-
-```bash
-npm update -g @canghe_ai/wechat-cli
-```
-
----
-
-## 📥 Installation (For AI Agents)
-
-Simply paste the following prompt into Claude Code, OpenClaw, or any AI coding agent:
-
-```bash
-帮我配置并安装：npm install -g @canghe_ai/wechat-cli
-```
-
-For example, in Claude Code:
-
-![install-claude-code-1](image/install-claude-code-1.png)
-
-Note: Make sure you have Node.js installed first. You can ask your agent to set it up if needed.
 
 ---
 

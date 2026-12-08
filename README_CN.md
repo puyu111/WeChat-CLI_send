@@ -4,7 +4,6 @@
 
 **命令行查询本地微信数据，专为 AI 集成设计。**
 
-[![npm version](https://img.shields.io/npm/v/@canghe_ai/wechat-cli.svg)](https://www.npmjs.com/package/@canghe_ai/wechat-cli)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey.svg)](https://github.com/freestylefly/wechat-cli)
 
@@ -18,7 +17,6 @@
 
 ## ✨ 功能亮点
 
-- **🚀 开箱即用** — `npm install -g` 一键安装，无需 Python
 - **📦 13 个命令** — sessions、history、search、contacts、members、stats、export、favorites、unread、new-messages、init、send（Linux/macOS，实验性）、stickers
 - **🤖 AI 优先** — 默认 JSON 输出，专为 LLM Agent 工具调用设计
 - **🔒 全程本地** — SQLCipher 即时解密，数据不出本机
@@ -26,40 +24,6 @@
 - **📝 灵活导出** — Markdown 或纯文本，支持时间范围过滤
 
 ---
-
-## 📥 安装（给人类看）
-
-AI Agent 请直接移步到“安装（给 Agent 看）”
-
-### npm
-
-```bash
-npm install -g @canghe_ai/wechat-cli
-```
-
-> 需要 Node.js ≥ 14。目前提供 **macOS arm64** 二进制，欢迎提交其他平台二进制 PR。
-
-**更新到最新版本：**
-
-```bash
-npm update -g @canghe_ai/wechat-cli
-```
-
----
-
-## 📥 安装（给 Agent 看）
-
-直接将在你的 Claude Code 或者 OpenClaw 中输入以下提示即可：
-
-```bash
-帮我配置并安装：npm install -g @canghe_ai/wechat-cli
-```
-
-比如在 Claude Code 中输入：
-
-![install-claude-code-1](image/install-claude-code-1.png)
-
-注意：请先确保有 node.js 环境。没有的话可以让你的 cc 安装环境。
 
 ## 🚀 快速开始
 
